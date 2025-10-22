@@ -1,0 +1,325 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Results Hero Section -->
+<div class="hero-section">
+    <div class="container">
+        <div class="row align-items-center">
+            <div class="col-lg-8">
+                <h1 class="display-5 fw-bold text-primary mb-3">
+                    <i class="fas fa-check-circle me-3"></i>
+                    Crop Recommendation Results
+                </h1>
+                <p class="lead">
+                    Based on your farm parameters, here's our AI-powered recommendation for optimal crop selection and expected yield.
+                </p>
+            </div>
+            <div class="col-lg-4 text-center">
+                <div class="result-card card p-4">
+                    <h3 class="text-primary mb-0">
+                        <i class="fas fa-seedling me-2"></i>{{ crop_pred }}
+                    </h3>
+                    <p class="text-muted mb-0">Recommended Crop</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Main Results -->
+<div class="container">
+    <!-- Key Metrics -->
+    <div class="row mb-5">
+        <div class="col-md-3 mb-3">
+            <div class="metric-card">
+                <div class="metric-value">{{ "%.1f"|format(yield_pred) }}</div>
+                <div class="metric-label">Expected Yield (t/ha)</div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="metric-card">
+                <div class="metric-value">{{ "%.0f"|format(confidence * 100) }}%</div>
+                <div class="metric-label">Confidence</div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="metric-card">
+                <div class="metric-value">{{ yield_category }}</div>
+                <div class="metric-label">Yield Category</div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="metric-card">
+                <div class="metric-value">₹{{ "{:,.0f}".format(expected_revenue) }}</div>
+                <div class="metric-label">Expected Revenue/ha</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Detailed Results -->
+    <div class="row">
+        <!-- Main Result Card -->
+        <div class="col-lg-6 mb-4">
+            <div class="card result-card h-100">
+                <div class="card-header bg-primary text-white">
+                    <h4 class="mb-0">
+                        <i class="fas fa-star me-2"></i>
+                        Primary Recommendation
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <div class="text-center mb-4">
+                        <div style="font-size: 4rem; color: var(--primary-color);">
+                            {% if crop_pred == 'Rice' %}
+                                <i class="fas fa-seedling"></i>
+                            {% elif crop_pred == 'Wheat' %}
+                                <i class="fas fa-bread-slice"></i>
+                            {% elif crop_pred == 'Cotton' %}
+                                <i class="fas fa-tshirt"></i>
+                            {% elif crop_pred == 'Makka' %}
+                                <i class="fas fa-corn"></i>
+                            {% elif crop_pred == 'Ganna' %}
+                                <i class="fas fa-candy-cane"></i>
+                            {% else %}
+                                <i class="fas fa-leaf"></i>
+                            {% endif %}
+                        </div>
+                        <h2 class="text-primary mt-3">{{ crop_pred }}</h2>
+                        <p class="lead">Best crop for your farm conditions</p>
+                    </div>
+                    
+                    <div class="row text-center">
+                        <div class="col-6">
+                            <h5 class="text-success">{{ "%.2f"|format(yield_pred) }} t/ha</h5>
+                            <small class="text-muted">Expected Yield</small>
+                        </div>
+                        <div class="col-6">
+                            <h5 class="text-info">{{ "%.0f"|format(confidence * 100) }}%</h5>
+                            <small class="text-muted">Confidence</small>
+                        </div>
+                    </div>
+                    
+                    <hr>
+                    
+                    <div class="mb-3">
+                        <h6><i class="fas fa-chart-line me-2"></i>Yield Category</h6>
+                        <div class="progress">
+                            <div class="progress-bar" id="yield-progress" data-category="{{ yield_category }}">
+                                {{ yield_category }}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <h6><i class="fas fa-rupee-sign me-2"></i>Revenue Estimation</h6>
+                        <p class="text-success mb-0">₹{{ "{:,.0f}".format(expected_revenue) }} per hectare</p>
+                        <small class="text-muted">Based on current market rates</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Probability Chart -->
+        <div class="col-lg-6 mb-4">
+            <div class="card h-100">
+                <div class="card-header bg-secondary text-white">
+                    <h4 class="mb-0">
+                        <i class="fas fa-chart-bar me-2"></i>
+                        Crop Probabilities
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <div id="probability-chart"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Detailed Probabilities Table -->
+    <div class="row">
+        <div class="col-12 mb-4">
+            <div class="card">
+                <div class="card-header bg-info text-white">
+                    <h4 class="mb-0">
+                        <i class="fas fa-list me-2"></i>
+                        All Crop Probabilities
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead class="table-light">
+                                <tr>
+                                    <th><i class="fas fa-hashtag me-1"></i>Rank</th>
+                                    <th><i class="fas fa-seedling me-1"></i>Crop</th>
+                                    <th><i class="fas fa-percentage me-1"></i>Probability</th>
+                                    <th><i class="fas fa-chart-bar me-1"></i>Confidence Bar</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for crop, prob in crop_probabilities.items() | sort(attribute=1, reverse=true) %}
+                                <tr {% if crop == crop_pred %}class="table-success"{% endif %}>
+                                    <td>{{ loop.index }}</td>
+                                    <td>
+                                        <strong {% if crop == crop_pred %}class="text-success"{% endif %}>
+                                            {{ crop }}
+                                            {% if crop == crop_pred %}
+                                                <i class="fas fa-crown text-warning ms-1"></i>
+                                            {% endif %}
+                                        </strong>
+                                    </td>
+                                    <td>{{ "%.1f"|format(prob * 100) }}%</td>
+                                    <td>
+                                        <div class="progress">
+                                            <div class="progress-bar crop-probability-bar" 
+                                                 data-crop="{{ crop }}" 
+                                                 data-probability="{{ prob }}" 
+                                                 data-is-recommended="{% if crop == crop_pred %}true{% else %}false{% endif %}">
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Input Summary -->
+    <div class="row">
+        <div class="col-12 mb-4">
+            <div class="card">
+                <div class="card-header bg-dark text-white">
+                    <h4 class="mb-0">
+                        <i class="fas fa-info-circle me-2"></i>
+                        Input Summary
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6 class="text-primary">Location & Soil</h6>
+                            <ul class="list-unstyled">
+                                <li><i class="fas fa-map-marker-alt me-2"></i><strong>State:</strong> {{ input_data.state }}</li>
+                                <li><i class="fas fa-mountain me-2"></i><strong>Soil Type:</strong> {{ input_data.soil_type }}</li>
+                                <li><i class="fas fa-balance-scale me-2"></i><strong>Soil pH:</strong> {{ input_data.soil_ph }}</li>
+                                <li><i class="fas fa-expand-arrows-alt me-2"></i><strong>Farm Size:</strong> {{ input_data.farm_size_ha }} ha</li>
+                            </ul>
+                            
+                            <h6 class="text-primary mt-3">Nutrients (kg/ha)</h6>
+                            <ul class="list-unstyled">
+                                <li><i class="fas fa-leaf me-2"></i><strong>Nitrogen:</strong> {{ input_data.nitrogen_kg_ha }}</li>
+                                <li><i class="fas fa-seedling me-2"></i><strong>Phosphorus:</strong> {{ input_data.phosphorus_kg_ha }}</li>
+                                <li><i class="fas fa-spa me-2"></i><strong>Potassium:</strong> {{ input_data.potassium_kg_ha }}</li>
+                            </ul>
+                        </div>
+                        <div class="col-md-6">
+                            <h6 class="text-primary">Climate & Environment</h6>
+                            <ul class="list-unstyled">
+                                <li><i class="fas fa-cloud-rain me-2"></i><strong>Rainfall:</strong> {{ input_data.annual_rainfall_mm }} mm</li>
+                                <li><i class="fas fa-thermometer-half me-2"></i><strong>Temperature:</strong> {{ input_data.avg_temp_c }}°C</li>
+                                <li><i class="fas fa-tint me-2"></i><strong>Humidity:</strong> {{ input_data.avg_humidity_pct }}%</li>
+                                <li><i class="fas fa-shower me-2"></i><strong>Irrigation:</strong> {{ input_data.irrigation_type }}</li>
+                            </ul>
+                            
+                            <h6 class="text-primary mt-3">Agricultural Details</h6>
+                            <ul class="list-unstyled">
+                                <li><i class="fas fa-history me-2"></i><strong>Previous Crop:</strong> {{ input_data.previous_crop }}</li>
+                                <li><i class="fas fa-calendar-plus me-2"></i><strong>Sowing Month:</strong> {{ input_data.sowing_month }}</li>
+                                <li><i class="fas fa-calendar-check me-2"></i><strong>Harvesting Month:</strong> {{ input_data.harvesting_month }}</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="row">
+        <div class="col-12 text-center mb-5">
+            <a href="{{ url_for('index') }}" class="btn btn-primary btn-lg me-3">
+                <i class="fas fa-plus me-2"></i>
+                Try Another Recommendation
+            </a>
+            <button onclick="window.print()" class="btn btn-outline-secondary btn-lg">
+                <i class="fas fa-print me-2"></i>
+                Print Results
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Render the probability chart
+    document.addEventListener('DOMContentLoaded', function() {
+        // Parse chart data from server
+        const chartData = JSON.parse('{{ chart_json | tojson | safe }}');
+        Plotly.newPlot('probability-chart', chartData.data, chartData.layout, {responsive: true});
+        
+        // Set up yield category progress bar
+        const yieldProgress = document.getElementById('yield-progress');
+        if (yieldProgress) {
+            const category = yieldProgress.dataset.category;
+            let progressValue, progressColor;
+            
+            switch(category) {
+                case 'Low':
+                    progressValue = 33;
+                    progressColor = 'bg-danger';
+                    break;
+                case 'Medium':
+                    progressValue = 66;
+                    progressColor = 'bg-warning';
+                    break;
+                default: // High
+                    progressValue = 100;
+                    progressColor = 'bg-success';
+            }
+            
+            yieldProgress.className += ' ' + progressColor;
+            yieldProgress.style.width = progressValue + '%';
+        }
+        
+        // Set up crop probability bars
+        const probabilityBars = document.querySelectorAll('.crop-probability-bar');
+        probabilityBars.forEach(bar => {
+            const probability = parseFloat(bar.dataset.probability);
+            const isRecommended = bar.dataset.isRecommended === 'true';
+            
+            bar.style.width = (probability * 100) + '%';
+            bar.className += isRecommended ? ' bg-success' : ' bg-secondary';
+        });
+        
+        // Add some animation to metrics
+        const metricValues = document.querySelectorAll('.metric-value');
+        metricValues.forEach(metric => {
+            const finalValue = metric.textContent;
+            metric.textContent = '0';
+            
+            let current = 0;
+            const increment = parseFloat(finalValue.replace(/[^0-9.]/g, '')) / 50;
+            const timer = setInterval(() => {
+                current += increment;
+                if (current >= parseFloat(finalValue.replace(/[^0-9.]/g, ''))) {
+                    metric.textContent = finalValue;
+                    clearInterval(timer);
+                } else {
+                    if (finalValue.includes('%')) {
+                        metric.textContent = Math.floor(current) + '%';
+                    } else if (finalValue.includes('₹')) {
+                        metric.textContent = '₹' + Math.floor(current).toLocaleString();
+                    } else {
+                        metric.textContent = current.toFixed(1);
+                    }
+                }
+            }, 20);
+        });
+    });
+</script>
+{% endblock %}
